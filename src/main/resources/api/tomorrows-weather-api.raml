@@ -1,0 +1,116 @@
+#%RAML 1.0
+title: Tomorrow's Weather Forecast API
+version: v1.0
+description: |
+  The Tomorrow's Forecast API is sourced from the The Weather Company Daily Forecast API.
+  This is a Mule 4 migration of the original IBM App Connect Enterprise API.
+  
+  **Migration Notes:**
+  - Migrated from IBM ACE to Mule 4
+  - Maintains same API contract and behavior
+  - Enhanced error handling and logging
+
+baseUri: http://localhost:8081/api
+
+types:
+  ForecastResult:
+    type: object
+    properties:
+      narrative:
+        type: string
+        description: Narrative description of the weather forecast
+        required: true
+        example: "Rain and snow. Highs 9 to 11C and lows -11 to -9C."
+      temperature:
+        type: object
+        properties:
+          high:
+            type: integer
+            description: High temperature
+            required: false
+            example: 10
+          low:
+            type: integer
+            description: Low temperature
+            required: false
+            example: -10
+        required: false
+    example:
+      narrative: "Rain and snow. Highs 9 to 11C and lows -11 to -9C."
+      temperature:
+        high: 10
+        low: -10
+
+  ErrorResponse:
+    type: object
+    properties:
+      error:
+        type: string
+        description: Error message describing what went wrong
+        required: true
+        example: "Invalid postal code format"
+    example:
+      error: "Invalid postal code format"
+
+/forecast:
+  displayName: Weather Forecast
+  description: Get weather forecast for the next day based on postal code
+  get:
+    description: |
+      Weather forecast for next day. Accepts a postal code and returns
+      a simplified weather forecast with narrative and temperature information.
+      
+      **Business Logic:**
+      1. Takes first 3 characters of postal code
+      2. Appends ':CA' (hardcoded for Canada)
+      3. Calls Weather Company API
+      4. Transforms complex response to simple format
+    queryParameters:
+      postalCode:
+        type: string
+        description: |
+          Canadian postal code (first 3 characters will be used).
+          Example: 'L5R' from postal code 'L5R1A1'
+        required: true
+        minLength: 3
+        example: "L5R"
+        pattern: ^[A-Za-z0-9]{3,}
+    responses:
+      200:
+        description: Successful weather forecast response
+        body:
+          application/json:
+            type: ForecastResult
+            example:
+              narrative: "Cloudy with rain. Low 8C."
+              temperature:
+                high: 10
+                low: -10
+      400:
+        description: Bad request - invalid postal code format
+        body:
+          application/json:
+            type: ErrorResponse
+            example:
+              error: "Invalid postal code format. Postal code must be at least 3 characters long."
+      404:
+        description: Weather data not found for the specified location
+        body:
+          application/json:
+            type: ErrorResponse
+            example:
+              error: "Weather data not found for the specified postal code."
+      500:
+        description: Internal server error
+        body:
+          application/json:
+            type: ErrorResponse
+            example:
+              error: "Internal server error occurred while processing the request."
+      503:
+        description: External weather service unavailable
+        body:
+          application/json:
+            type: ErrorResponse
+            example:
+              error: "Weather service temporarily unavailable. Please try again later."

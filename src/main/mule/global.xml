@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit" xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:tls="http://www.mulesoft.org/schema/mule/tls"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd
+http://www.mulesoft.org/schema/mule/tls http://www.mulesoft.org/schema/mule/tls/current/mule-tls.xsd">
+
+	<!-- Configuration Properties -->
+	<configuration-properties file="application.properties" doc:name="Configuration properties" doc:id="f06b2124-8b8f-48e3-b1ea-8d2c35318c5b" />
+
+	<!-- HTTP Listener Configuration for API -->
+	<http:listener-config name="tomorrows-weather-api-httpListenerConfig" doc:name="HTTP Listener config" doc:id="d33a8f48-a741-445a-8b4e-b5a5e9c8a3cf" >
+		<http:listener-connection host="${api.host}" port="${api.port}" />
+	</http:listener-config>
+	
+	<!-- TLS Context for HTTPS calls to Open-Meteo API -->
+	<tls:context name="weatherApiTlsContext" doc:name="TLS Context" doc:id="a1b2c3d4-e5f6-7890-1234-567890abcdef">
+		<tls:trust-store insecure="true" />
+	</tls:context>
+
+	<!-- HTTP Request Configuration for Open-Meteo API -->
+	<http:request-config name="weatherCompanyApiConfig" doc:name="Open-Meteo API Request configuration" doc:id="c7d8e9f0-1234-5678-9abc-def012345678" basePath="${weather.api.path}">
+		<http:request-connection protocol="HTTPS" host="${weather.api.host}" port="${weather.api.port}" tlsContext="weatherApiTlsContext"/>
+	</http:request-config>
+
+	<!-- APIKit Configuration -->
+	<apikit:config name="tomorrows-weather-api-config" api="tomorrows-weather-api.raml" outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus" doc:name="Router" doc:id="b9c8d7e6-f5e4-d3c2-b1a0-987654321098" />
+
+	<!-- Global Error Handler -->
+	<error-handler name="globalErrorHandler" doc:id="e6f7g8h9-i0j1-k2l3-m4n5-o6p7q8r9s0t1">
+		<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="f7g8h9i0-j1k2-l3m4-n5o6-p7q8r9s0t1u2" type="ANY">
+			<logger level="ERROR" doc:name="Log Error" doc:id="g8h9i0j1-k2l3-m4n5-o6p7-q8r9s0t1u2v3" message='#["Error occurred: " ++ error.description ++ " at " ++ error.location ++ " with cause: " ++ (error.cause.message default "Unknown")]'/>
+		</on-error-propagate>
+	</error-handler>
+
+</mule>

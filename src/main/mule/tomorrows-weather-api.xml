@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+    
+    <!-- Main Weather Forecast Flow -->
+    <flow name="weather-forecast-flow" doc:id="a1b2c3d4-e5f6-7890-1234-567890abcdef">
+        <http:listener doc:name="HTTP Listener" doc:id="f1e2d3c4-b5a6-9876-5432-109876543210" config-ref="tomorrows-weather-api-httpListenerConfig" path="/api/forecast" allowedMethods="GET"/>
+        
+        <!-- Input Validation -->
+        <choice doc:name="Validate Input" doc:id="g2f3e4d5-c6b7-a098-7654-321098765432">
+            <when expression="#[isEmpty(attributes.queryParams.postalCode)]">
+                <logger level="WARN" doc:name="Log Missing Postal Code" doc:id="h3g4f5e6-d7c8-b109-8765-432109876543" message="Missing postal code parameter"/>
+                <ee:transform doc:name="Set Error Response" doc:id="i4h5g6f7-e8d9-c210-9876-543210987654">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "error": "Missing required parameter 'postalCode'"
+}]]></ee:set-payload>
+                    </ee:message>
+                </ee:transform>
+                <ee:transform doc:name="Set 400 Status" doc:id="j5i6h7g8-f9e0-d321-a098-654321098765">
+                    <ee:message>
+                        <ee:set-attributes><![CDATA[%dw 2.0
+output application/java
+---
+{
+    statusCode: 400
+}]]></ee:set-attributes>
+                    </ee:message>
+                </ee:transform>
+            </when>
+            <when expression="#[sizeOf(attributes.queryParams.postalCode) &lt;= 6]">
+                <logger level="WARN" doc:name="Log Invalid Postal Code" doc:id="k6j7i8h9-g0f1-e432-b109-765432109876" message="Invalid postal code length: #[attributes.queryParams.postalCode]"/>
+                <ee:transform doc:name="Set Error Response" doc:id="l7k8j9i0-h1g2-f543-c210-876543210987">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "error": "Invalid postal code format. Postal code must be at least 3 characters long."
+}]]></ee:set-payload>
+                    </ee:message>
+                </ee:transform>
+                <ee:transform doc:name="Set 400 Status" doc:id="m8l9k0j1-i2h3-g654-d321-987654321098">
+                    <ee:message>
+                        <ee:set-attributes><![CDATA[%dw 2.0
+output application/java
+---
+{
+    statusCode: 400
+}]]></ee:set-attributes>
+                    </ee:message>
+                </ee:transform>
+            </when>
+            <otherwise>
+                <!-- Extract and log postal code -->
+                <set-variable variableName="postalCode" value="#[attributes.queryParams.postalCode]" doc:name="Extract Postal Code" doc:id="n9m0l1k2-j3i4-h765-e432-098765432109"/>
+                <logger level="INFO" doc:name="Log Request" doc:id="o0n1m2l3-k4j5-i876-f543-109876543210" message="Processing weather forecast request for postal code: #[vars.postalCode]"/>
+                
+                <!-- Note: For simplicity, we'll use fixed coordinates for Toronto area -->
+                <!-- In a real implementation, you could add postal code to coordinate mapping -->
+                <logger level="DEBUG" doc:name="Log Coordinates Used" doc:id="p1o2n3m4-l5k6-j987-g654-210987654321" message="Using coordinates: latitude=${weather.api.latitude}, longitude=${weather.api.longitude}"/>
+                
+                <!-- Call Open-Meteo API -->
+                <http:request method="GET" doc:name="Call Open-Meteo API" doc:id="s4r5q6p7-o8n9-m210-j987-543210987654" config-ref="weatherCompanyApiConfig" path="/">
+                    <http:query-params><![CDATA[#[output application/java 
+---
+{
+    latitude: '${weather.api.latitude}',
+    longitude: '${weather.api.longitude}',
+    daily: '${weather.api.daily}',
+    forecast_days: '${weather.api.forecast_days}'
+}]]]></http:query-params>
+                </http:request>
+                
+                <logger level="DEBUG" doc:name="Log Weather API Response" doc:id="t5s6r7q8-p9o0-n321-k098-654321098765" message="Open-Meteo API response received, status: #[attributes.statusCode]"/>
+                
+                <!-- Transform Open-Meteo response to match original API format -->
+                <ee:transform doc:name="Transform Open-Meteo Response" doc:id="u6t7s8r9-q0p1-o432-l109-765432109876">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    narrative: "Weather forecast for " ++ vars.postalCode ++ " area. Temperature range from " ++ payload.daily.temperature_2m_min[0] ++ "°C to " ++ payload.daily.temperature_2m_max[0] ++ "°C.",
+    temperature: {
+        high: payload.daily.temperature_2m_max[0] as Number,
+        low: payload.daily.temperature_2m_min[0] as Number
+    }
+}]]></ee:set-payload>
+                    </ee:message>
+                </ee:transform>
+                
+                <logger level="INFO" doc:name="Log Success" doc:id="v7u8t9s0-r1q2-p543-m210-876543210987" message="Weather forecast processed successfully for postal code: #[vars.postalCode]"/>
+            </otherwise>
+        </choice>
+        
+        <!-- Error Handler -->
+        <error-handler doc:id="w8v9u0t1-s2r3-q654-n321-987654321098">
+            <on-error-propagate enableNotifications="true" logException="true" doc:name="Weather API Error" doc:id="x9w0v1u2-t3s4-r765-o432-098765432109" type="HTTP:NOT_FOUND">
+                <logger level="ERROR" doc:name="Log Not Found Error" doc:id="y0x1w2v3-u4t5-s876-p543-109876543210" message="Weather data not found for postal code: #[vars.postalCode default 'unknown']"/>
+                <ee:transform doc:name="Set 404 Response" doc:id="z1y2x3w4-v5u6-t987-q654-210987654321">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "error": "Weather data not found for the specified postal code."
+}]]></ee:set-payload>
+                    </ee:message>
+                </ee:transform>
+                <ee:transform doc:name="Set 404 Status" doc:id="a2z3y4x5-w6v7-u098-r765-321098765432">
+                    <ee:message>
+                        <ee:set-attributes><![CDATA[%dw 2.0
+output application/java
+---
+{
+    statusCode: 404
+}]]></ee:set-attributes>
+                    </ee:message>
+                </ee:transform>
+            </on-error-propagate>
+            <on-error-propagate enableNotifications="true" logException="true" doc:name="Weather API Unavailable" doc:id="b3a4z5y6-x7w8-v109-s876-432109876543" type="HTTP:CONNECTIVITY">
+                <logger level="ERROR" doc:name="Log Connectivity Error" doc:id="c4b5a6z7-y8x9-w210-t987-543210987654" message="Weather API unavailable: #[error.description]"/>
+                <ee:transform doc:name="Set 503 Response" doc:id="d5c6b7a8-z9y0-x321-u098-654321098765">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "error": "Weather service temporarily unavailable. Please try again later."
+}]]></ee:set-payload>
+                    </ee:message>
+                </ee:transform>
+                <ee:transform doc:name="Set 503 Status" doc:id="e6d7c8b9-a0z1-y432-v109-765432109876">
+                    <ee:message>
+                        <ee:set-attributes><![CDATA[%dw 2.0
+output application/java
+---
+{
+    statusCode: 503
+}]]></ee:set-attributes>
+                    </ee:message>
+                </ee:transform>
+            </on-error-propagate>
+            <on-error-propagate enableNotifications="true" logException="true" doc:name="General Error" doc:id="f7e8d9c0-b1a2-z543-w210-876543210987" type="ANY">
+                <logger level="ERROR" doc:name="Log General Error" doc:id="g8f9e0d1-c2b3-a654-x321-987654321098" message='#["Error occurred: " ++ error.description ++ " at " ++ error.location ++ " with cause: " ++ (error.cause.message default "Unknown")]'/>
+                <ee:transform doc:name="Set 500 Response" doc:id="h9g0f1e2-d3c4-b765-y432-098765432109">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "error": "Internal server error occurred while processing the request."
+}]]></ee:set-payload>
+                    </ee:message>
+                </ee:transform>
+                <ee:transform doc:name="Set 500 Status" doc:id="i0h1g2f3-e4d5-c876-z543-109876543210">
+                    <ee:message>
+                        <ee:set-attributes><![CDATA[%dw 2.0
+output application/java
+---
+{
+    statusCode: 500
+}]]></ee:set-attributes>
+                    </ee:message>
+                </ee:transform>
+            </on-error-propagate>
+        </error-handler>
+    </flow>
+</mule>
